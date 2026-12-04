@@ -2,8 +2,12 @@ FROM kasmweb/kali-rolling-desktop:1.19.0-rolling-weekly
 
 USER root
 
-# Install system tools, build dependencies, and system-level Python packages
-RUN apt-get update && apt-get install -y \
+ENV DEBIAN_FRONTEND=noninteractive \
+    PIPX_HOME=/opt/pipx \
+    PIPX_BIN_DIR=/usr/local/bin
+
+# System tools, pentest tools and Python packages from the Kali repos
+RUN apt-get update && apt-get install -y --no-install-recommends \
     iputils-ping \
     iproute2 \
     net-tools \
@@ -22,6 +26,8 @@ RUN apt-get update && apt-get install -y \
     python3-impacket \
     python3-scapy \
     python3-xmltodict \
+    python3-pwntools \
+    pipx \
     build-essential \
     cmake \
     pkg-config \
@@ -33,6 +39,7 @@ RUN apt-get update && apt-get install -y \
     wordlists \
     gobuster \
     hashcat \
+    pocl-opencl-icd \
     wfuzz \
     recon-ng \
     whois \
@@ -44,34 +51,42 @@ RUN apt-get update && apt-get install -y \
     netexec \
     sqlmap \
     dirsearch \
+    nuclei \
     socat \
     tcpdump \
     jq \
     htop \
     xclip \
+    && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
+# Python CLI tools in isolated environments (does not touch apt-managed Python packages)
+RUN pipx install bbot \
+    && rm -rf /root/.cache/pip
+
 # SecLists
-RUN git clone --depth 1 https://github.com/danielmiessler/SecLists /usr/share/seclists
+RUN git clone --depth 1 https://github.com/danielmiessler/SecLists /usr/share/seclists \
+    && rm -rf /usr/share/seclists/.git
 
-# Nuclei
-RUN NUCLEI_VERSION=$(curl -s https://api.github.com/repos/projectdiscovery/nuclei/releases/latest | grep '"tag_name"' | cut -d'"' -f4) \
-    && curl -sSL "https://github.com/projectdiscovery/nuclei/releases/download/${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION#v}_linux_amd64.zip" -o nuclei.zip \
-    && unzip nuclei.zip -d /usr/local/bin/ \
-    && rm nuclei.zip \
-    && chmod +x /usr/local/bin/nuclei
-
-# Oh-My-Zsh
+# Shell, editor and desktop configuration
 RUN git clone --depth 1 https://github.com/ohmyzsh/ohmyzsh.git /home/kasm-default-profile/.oh-my-zsh \
+    && git clone --depth 1 https://github.com/zsh-users/zsh-autosuggestions \
+       /home/kasm-default-profile/.oh-my-zsh/custom/plugins/zsh-autosuggestions \
     && cp /home/kasm-default-profile/.oh-my-zsh/templates/zshrc.zsh-template /home/kasm-default-profile/.zshrc \
     && sed -i 's/ZSH_THEME="robbyrussell"/ZSH_THEME=""/' /home/kasm-default-profile/.zshrc \
-    && sed -i '1i ZSH_DISABLE_COMPFIX="true"' /home/kasm-default-profile/.zshrc
-
-# Zsh autosuggestions
-RUN git clone --depth 1 https://github.com/zsh-users/zsh-autosuggestions \
-    /home/kasm-default-profile/.oh-my-zsh/custom/plugins/zsh-autosuggestions \
-    && sed -i 's/plugins=(git)/plugins=(git zsh-autosuggestions)/' \
-    /home/kasm-default-profile/.zshrc
+    && sed -i 's/plugins=(git)/plugins=(git zsh-autosuggestions)/' /home/kasm-default-profile/.zshrc \
+    && sed -i '1i ZSH_DISABLE_COMPFIX="true"' /home/kasm-default-profile/.zshrc \
+    && printf 'set number\nsyntax on\nset tabstop=4\nset autoindent\nset mouse=a\n' \
+       > /home/kasm-default-profile/.vimrc \
+    # Remove the "Root Terminal Emulator" launcher from the XFCE panel (matched by content, not by file ID)
+    && grep -rlE '^Name=Root Terminal' /home/kasm-default-profile/.config/xfce4/panel/ 2>/dev/null \
+       | xargs -r rm -f \
+    # Fix Zsh permissions
+    && chown -R root:root /usr/share/zsh /usr/local/share/zsh \
+    && chmod -R 755 /usr/share/zsh /usr/local/share/zsh \
+    && chmod -R go-w /usr/share/zsh /usr/local/share/zsh \
+    # Force Zsh for interactive terminals
+    && echo '[ -t 1 ] && [ -z "$ZSH_VERSION" ] && exec /usr/bin/zsh -l' >> /etc/bash.bashrc
 
 # Zsh configuration
 RUN cat >> /home/kasm-default-profile/.zshrc << 'EOF'
@@ -88,26 +103,5 @@ PROMPT='%F{blue}┌──(%F{red}%n㉿%m%F{blue})-[%F{white}%~%F{blue}]
 └─%F{red}%#%f '
 EOF
 
-# Vim
-RUN printf 'set number\nsyntax on\nset tabstop=4\nset autoindent\nset mouse=a\n' \
-    > /home/kasm-default-profile/.vimrc
-
 # Wallpaper
 COPY wallpaper.jpg /home/kasm-default-profile/Downloads/wallpaper.jpg
-
-# Remove Root Terminal Emulator from panel
-RUN rm /home/kasm-default-profile/.config/xfce4/panel/launcher-7/17389582524.desktop
-
-# Fix Zsh permissions
-RUN chown -R root:root /usr/share/zsh /usr/local/share/zsh \
-    && chmod -R 755 /usr/share/zsh /usr/local/share/zsh \
-    && chmod -R go-w /usr/share/zsh /usr/local/share/zsh
-
-# Force Zsh for interactive terminals
-RUN echo '[ -t 1 ] && [ -z "$ZSH_VERSION" ] && exec /usr/bin/zsh -l' \
-    >> /etc/bash.bashrc
-
-# Python penetration testing tools
-RUN PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install --ignore-installed --no-build-isolation \
-    pwntools \
-    bbot

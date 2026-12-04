@@ -17,7 +17,7 @@ ghcr.io/sloodmx/kali-custom:latest
 `tcpdump`, `curl`, `wget`, `jq`, `htop`, `tmux`, `fzf`, `xclip`, `unzip`, `git`, `vim`, `nano`
 
 **Recon & scanning**
-`nmap`, `amass`, `recon-ng`, `nuclei` (latest release at build time), `bbot`
+`nmap`, `amass`, `recon-ng`, `nuclei`, `bbot` (installed with pipx)
 
 **Web**
 `gobuster`, `ffuf`, `wfuzz`, `dirsearch`, `sqlmap`
@@ -26,10 +26,10 @@ ghcr.io/sloodmx/kali-custom:latest
 `netexec`, `evil-winrm`, `python3-impacket`
 
 **Password cracking & exploitation**
-`hashcat`, `exploitdb` (searchsploit), `pwntools`
+`hashcat` (with `pocl-opencl-icd` for CPU cracking), `exploitdb` (searchsploit), `pwntools`
 
 **Python**
-`python3-pip`, `python3-dev`, `python3-scapy`, `python3-unicorn`, `python3-xmltodict`, plus build tools
+`python3-pip`, `pipx`, `python3-dev`, `python3-scapy`, `python3-unicorn`, `python3-xmltodict`, `python3-pwntools`, plus build tools
 (`build-essential`, `cmake`, `pkg-config`, `libffi-dev`)
 
 **Wordlists**
@@ -79,16 +79,30 @@ docker build -t kali-custom .
 The `Build and Push Docker Image` workflow (`.github/workflows/docker-publish.yml`) runs:
 
 - on every push to `main` / `master`
+- on pull requests (build only, nothing is pushed), so a broken Dockerfile is caught before merging
 - manually (`workflow_dispatch`)
-- every Monday at 04:00 UTC, so the image picks up the latest Kali packages, Kasm base image,
-  Nuclei release and SecLists
+- every Monday at 04:00 UTC, so the image picks up the latest Kali packages, Kasm base image and SecLists
 
-It uses Docker Buildx with GitHub Actions caching and pushes `ghcr.io/sloodmx/kali-custom:latest`.
+Images are pushed to GHCR with these tags:
+
+| Tag | Example | Use |
+|---|---|---|
+| `latest` | `kali-custom:latest` | Always the newest build of `main` |
+| date | `kali-custom:2026-12-04` | Roll back to a specific weekly build |
+| commit | `kali-custom:sha-d170d4d` | Exact image for a given commit |
+
+If a weekly Kali update breaks a tool, point the Kasm workspace to the previous date tag.
+
+After each push, the image is scanned with [Trivy](https://github.com/aquasecurity/trivy) for fixable
+HIGH/CRITICAL vulnerabilities. Results are shown in the job log and do not fail the build. The Trivy action
+is pinned to a commit SHA because its version tags were hijacked in March 2026 (CVE-2026-33634).
+
+[Dependabot](.github/dependabot.yml) checks the GitHub Actions weekly and opens a PR when a new version is out.
 
 ## Customizing
 
 - **Add apt packages:** append them to the big `apt-get install` list in the `Dockerfile`.
-- **Add Python tools:** add them to the final `pip3 install` step.
+- **Add Python tools:** prefer the `python3-*` apt package; otherwise add a `pipx install <tool>` line for CLI tools.
 - **Change the wallpaper:** replace `wallpaper.jpg`.
 - **Bump Kasm version:** change the `FROM` tag (e.g. `kasmweb/kali-rolling-desktop:<version>-rolling-weekly`).
 
