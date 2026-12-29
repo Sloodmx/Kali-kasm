@@ -96,3 +96,14 @@ It uses Docker Buildx with GitHub Actions caching and pushes `ghcr.io/sloodmx/ka
 
 This image is intended for authorized security testing, CTFs and learning only. Only use these tools on
 systems you own or have explicit permission to test.
+
+## License
+
+The Dockerfile, workflow and documentation in this repository are released under the [MIT License](LICENSE).
+
+**`wallpaper.jpg` is excluded from the MIT License.** It features the Kali Linux name and dragon logo, which
+belong to their respective owners, and no rights to it are granted here. If you reuse this project, check that
+you may use the image or replace it with your own.
+
+The software installed in the image keeps its own licenses. This project is not affiliated with or endorsed by
+Kali Linux, OffSec or Kasm Technologies.
