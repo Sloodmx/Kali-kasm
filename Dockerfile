@@ -60,6 +60,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
+# Kali gives nmap a capability (NET_ADMIN) that Docker does not grant by default, so it cannot
+# even start. NET_RAW is enough for SYN scans without sudo.
+RUN setcap cap_net_raw,cap_net_bind_service+eip /usr/lib/nmap/nmap
+
 # Python CLI tools in isolated environments (does not touch apt-managed Python packages)
 RUN pipx install bbot \
     && rm -rf /root/.cache/pip
@@ -109,16 +113,17 @@ COPY wallpaper.jpg /home/kasm-default-profile/Downloads/wallpaper.jpg
 # Fail the build if a tool is missing or cannot start, so a broken image is never published
 RUN set -e; export HOME=/tmp/smoke; mkdir -p "$HOME"; \
     for cmd in "nmap --version" "amass -version" "recon-ng --version" "nuclei -version" "bbot --version" \
-               "gobuster --version" "ffuf -V" "wfuzz --version" "dirsearch --version" "sqlmap --version" \
+               "gobuster --version" "ffuf -V" "wfuzz --help" "dirsearch --version" "sqlmap --version" \
                "netexec --version" "evil-winrm --version" "hashcat --version" "searchsploit --help" \
                "tmux -V" "socat -V" "tcpdump --version" "jq --version" "zsh --version" "whois --version"; do \
         command -v "${cmd%% *}" > /dev/null || { echo "MISSING: $cmd"; exit 1; }; \
         out=$(timeout 120 $cmd < /dev/null 2>&1 || true); \
         echo "== $cmd: $(echo "$out" | grep -m1 . || true)"; \
-        if echo "$out" | grep -qE 'Traceback|ModuleNotFoundError|LoadError|error while loading shared'; then \
+        if echo "$out" | grep -qE 'Traceback|ModuleNotFoundError|LoadError|error while loading shared|Operation not permitted'; then \
             echo "$out"; echo "BROKEN: $cmd"; exit 1; \
         fi; \
     done; \
+    setpriv --reuid=1000 --regid=1000 --clear-groups nmap -sS -p 1 127.0.0.1; \
     python3 -c "import impacket, scapy, unicorn, xmltodict, pwnlib"; \
     test -e /usr/share/wordlists/rockyou.txt.gz -o -e /usr/share/wordlists/rockyou.txt; \
     test -d /usr/share/seclists/Discovery; \
